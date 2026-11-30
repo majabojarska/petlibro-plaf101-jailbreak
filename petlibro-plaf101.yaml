@@ -2,12 +2,14 @@ esphome:
   name: petlibro-plaf101
   friendly_name: Petlibro PLAF101
   on_boot:
-    - priority: -100
+    - priority: 800
       then:
         - switch.turn_off: motor_driver
 
-esp8266:
-  board: nodemcuv2
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: arduino
 
 substitutions:
   default_scoops: "1"
@@ -15,17 +17,20 @@ substitutions:
   max_scoops: "6"
 
 logger:
+  baud_rate: 115200
 
 web_server:
   port: 80
+  ota: false
   auth:
+    type: digest
     username: !secret petlibro_plaf101_web_server_username
     password: !secret petlibro_plaf101_web_server_password
 
 ota:
   - platform: esphome
     id: my_ota
-    password: !secret petlibro_plaf101_ota_password
+    encryption:
 
 wifi:
   ssid: !secret wifi_ssid
@@ -42,6 +47,20 @@ api:
     key: !secret petlibro_plaf101_api_key
   reboot_timeout: 0s
 
+globals:
+  - id: requested_scoops
+    type: int
+    restore_value: false
+    initial_value: "1"
+  - id: dispensed_scoops
+    type: int
+    restore_value: false
+    initial_value: "0"
+  - id: feed_in_progress
+    type: bool
+    restore_value: false
+    initial_value: "false"
+
 button:
   - platform: template
     id: feed_once
@@ -51,6 +70,13 @@ button:
       - logger.log:
           format: "feed_once on_press. Calling script script_feed."
           level: DEBUG
+      - if:
+          condition:
+            not:
+              script.is_running: script_feed
+          then:
+            - lambda: |-
+                id(requested_scoops) = 1;
       - script.execute: script_feed
 
 number:
@@ -71,10 +97,10 @@ number:
 binary_sensor:
   # Physical buttons on the front
   - platform: gpio
-    name: "REC button (GPIO0)"
+    name: "REC button (IO0 - GPIO0)"
     id: physical_rec_button
     pin:
-      number: GPIO00
+      number: GPIO0
       mode:
         input: true
         pullup: false
@@ -83,10 +109,10 @@ binary_sensor:
       - delayed_on_off: 25ms
 
   - platform: gpio
-    name: "FEED button (GPIO4)"
+    name: "FEED button (IO1 - GPIO1)"
     id: physical_feed_button
     pin:
-      number: GPIO04
+      number: GPIO1
       mode:
         input: true
         pullup: false
@@ -94,13 +120,20 @@ binary_sensor:
       - invert:
       - delayed_on_off: 25ms
     on_press:
+      - if:
+          condition:
+            not:
+              script.is_running: script_feed
+          then:
+            - lambda: |-
+                id(requested_scoops) = static_cast<int>(id(default_scoops).state);
       - script.execute: script_feed
 
   - platform: gpio
-    name: "SET button (GPIO13)"
+    name: "SET button (IO3 - GPIO3)"
     id: physical_set_button
     pin:
-      number: GPIO13
+      number: GPIO3
       mode:
         input: true
         pullup: false
@@ -108,12 +141,12 @@ binary_sensor:
       - invert:
       - delayed_on_off: 25ms
 
-  # Endstop on motor axle, detects 60deg rotation increments
+  # Endstop on motor axle, detects 60-degree rotation increments (IO10 / GPIO10).
   - platform: gpio
-    name: "M_DET (GPIO12)"
+    name: "M_DET (IO10 - GPIO10)"
     id: physical_motor_endstop
     pin:
-      number: GPIO12
+      number: GPIO10
       mode:
         input: true
         pullup: true
@@ -121,8 +154,21 @@ binary_sensor:
       - invert:
     on_release:
       then:
-        # Stop the motor.
-        - switch.turn_off: motor_driver
+        - if:
+            condition:
+              lambda: |-
+                return id(feed_in_progress);
+            then:
+              - lambda: |-
+                  id(dispensed_scoops)++;
+                  ESP_LOGD("feeder", "Endstop click %d/%d",
+                           id(dispensed_scoops), id(requested_scoops));
+              - if:
+                  condition:
+                    lambda: |-
+                      return id(dispensed_scoops) >= id(requested_scoops);
+                  then:
+                    - switch.turn_off: motor_driver
 
 sensor:
   - id: uptime_sensor
@@ -138,7 +184,7 @@ switch:
   - id: led2_blue
     platform: gpio
     pin:
-      number: GPIO14
+      number: GPIO6
       mode: output
     inverted: true
     restore_mode: ALWAYS_OFF
@@ -146,7 +192,7 @@ switch:
   - id: led1_red
     platform: gpio
     pin:
-      number: GPIO16
+      number: GPIO7
       mode: output
     inverted: true
     restore_mode: ALWAYS_OFF
@@ -170,19 +216,34 @@ status_led:
 
 script:
   - id: script_feed
-    mode: queued # More presses will accumulate
-    max_runs: 5
+    mode: single
     then:
       - logger.log:
           format: "script_feed script begin."
           level: DEBUG
-
+      - lambda: |-
+          id(dispensed_scoops) = 0;
+          id(feed_in_progress) = true;
       - switch.turn_on: motor_driver
-
-      # Do nothing until the position switch turns off the motor.
       - wait_until:
           condition:
-            - switch.is_off: motor_driver
+            lambda: |-
+              return id(dispensed_scoops) >= id(requested_scoops);
+          timeout: 60s
+      - if:
+          condition:
+            lambda: |-
+              return id(dispensed_scoops) < id(requested_scoops);
+          then:
+            - logger.log:
+                format: "Feed timed out after %d/%d scoops."
+                level: ERROR
+                args:
+                  - id(dispensed_scoops)
+                  - id(requested_scoops)
+      - switch.turn_off: motor_driver
+      - lambda: |-
+          id(feed_in_progress) = false;
 
       - logger.log:
           format: "script_feed script complete."

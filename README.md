@@ -19,10 +19,29 @@ pip install -r requirements.txt
 
 ## To-do
 
-- Serve N scoops in one go
-  - Must track the number of scoops left to feed.
-  - Must clip the requested number of scoops at some max, like 5.
-  - Hitting the endstop decrements the scoops count left to feed.
 - LEDs for communicating error states.
 - Export error states via binary sensors.
-- Overrun protection
+- Overrun protection.
+
+## ESP32-C3 Super Mini wiring
+
+The firmware targets the generic ESP32-C3 Super Mini. GPIO numbers below are
+chip GPIO numbers; the corresponding board labels are included for clarity:
+
+| Function | Board pin | GPIO |
+| --- | --- | --- |
+| Motor driver | IO5 | GPIO5 |
+| FEED button | IO1 | GPIO1 |
+| REC button | IO0 | GPIO0 |
+| SET button | IO3 | GPIO3 |
+| Motor endstop | IO10 | GPIO10 |
+| Blue LED | IO6 | GPIO6 |
+| Red LED | IO7 | GPIO7 |
+| Status LED | IO2 | GPIO2 |
+
+GPIO8 and GPIO9 are intentionally unused because they control boot/download
+mode. GPIO20 (RX) and GPIO21 (TX) remain available for the hardware UART and
+ESPHome logger output. GPIO2, GPIO6, and GPIO7 need normal boot-time levels;
+avoid strong external pulls or heavy loads on those pins. GPIO5 is retained
+for the motor driver connection and must not be pulled to an unexpected level
+during reset or flashing.
