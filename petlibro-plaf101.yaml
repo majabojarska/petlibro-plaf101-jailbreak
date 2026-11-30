@@ -46,6 +46,51 @@ api:
   encryption:
     key: !secret petlibro_plaf101_api_key
   reboot_timeout: 0s
+  services:
+    - service: feed
+      variables:
+        scoops: int
+      then:
+        - if:
+            condition:
+              lambda: |-
+                return scoops < 1 || scoops > 6;
+            then:
+              - logger.log:
+                  format: "Rejected feed request: scoops must be between 1 and 6."
+                  level: WARN
+              - lambda: |-
+                  id(feed_fault) = true;
+                  id(last_feed_result).publish_state("rejected");
+            else:
+              - if:
+                  condition:
+                    lambda: |-
+                      return id(feed_in_progress);
+                  then:
+                    - logger.log:
+                        format: "Rejected feed request while another feed is active."
+                        level: WARN
+                    - lambda: |-
+                        id(last_feed_result).publish_state("busy");
+                  else:
+                    - lambda: |-
+                        id(requested_scoops) = scoops;
+                        id(feed_fault) = false;
+                        id(last_feed_result).publish_state("running");
+                    - script.execute: script_feed
+    - service: stop_feeding
+      then:
+        - if:
+            condition:
+              script.is_running: script_feed
+            then:
+              - script.stop: script_feed
+              - switch.turn_off: motor_driver
+              - lambda: |-
+                  id(feed_in_progress) = false;
+                  id(feed_fault) = true;
+                  id(last_feed_result).publish_state("stopped");
 
 globals:
   - id: requested_scoops
@@ -57,6 +102,10 @@ globals:
     restore_value: false
     initial_value: "0"
   - id: feed_in_progress
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: feed_fault
     type: bool
     restore_value: false
     initial_value: "false"
@@ -170,6 +219,20 @@ binary_sensor:
                   then:
                     - switch.turn_off: motor_driver
 
+  - platform: template
+    name: "Feeding"
+    id: feeding_sensor
+    entity_category: diagnostic
+    lambda: |-
+      return id(feed_in_progress);
+
+  - platform: template
+    name: "Feed Fault"
+    id: feed_fault_sensor
+    entity_category: diagnostic
+    lambda: |-
+      return id(feed_fault);
+
 sensor:
   - id: uptime_sensor
     platform: uptime
@@ -179,6 +242,31 @@ sensor:
   - id: rssi_sensor
     platform: wifi_signal
     update_interval: 30s
+
+  - platform: template
+    id: requested_scoops_sensor
+    name: "Requested Scoops"
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    lambda: |-
+      return id(requested_scoops);
+    update_interval: 1s
+
+  - platform: template
+    id: dispensed_scoops_sensor
+    name: "Dispensed Scoops"
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    lambda: |-
+      return id(dispensed_scoops);
+    update_interval: 1s
+
+text_sensor:
+  - platform: template
+    name: "Last Feed Result"
+    id: last_feed_result
+    entity_category: diagnostic
+    update_interval: never
 
 switch:
   - id: led2_blue
@@ -224,6 +312,8 @@ script:
       - lambda: |-
           id(dispensed_scoops) = 0;
           id(feed_in_progress) = true;
+          id(feed_fault) = false;
+          id(last_feed_result).publish_state("running");
       - switch.turn_on: motor_driver
       - wait_until:
           condition:
@@ -241,9 +331,15 @@ script:
                 args:
                   - id(dispensed_scoops)
                   - id(requested_scoops)
+            - lambda: |-
+                id(feed_fault) = true;
+                id(last_feed_result).publish_state("timeout");
       - switch.turn_off: motor_driver
       - lambda: |-
           id(feed_in_progress) = false;
+          if (!id(feed_fault)) {
+            id(last_feed_result).publish_state("complete");
+          }
 
       - logger.log:
           format: "script_feed script complete."
