@@ -15,7 +15,18 @@ Guide and sources for jailbreaking the Petlibro PLAF101 pet feeder from the Tuya
 # Optional: create and activate virtualenv
 
 pip install -r requirements.txt
+cp secrets.yaml.example secrets.yaml
 ```
+
+Install [Lefthook](https://github.com/evilmartians/lefthook) and ensure
+`gitleaks` is available on `PATH`, then enable the hooks:
+
+```sh
+lefthook install
+```
+
+The pre-commit hook scans staged changes for secrets and validates the
+ESPHome configuration. Never commit `secrets.yaml`.
 
 ## To-do
 
