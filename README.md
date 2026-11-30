@@ -45,3 +45,14 @@ ESPHome logger output. GPIO2, GPIO6, and GPIO7 need normal boot-time levels;
 avoid strong external pulls or heavy loads on those pins. GPIO5 is retained
 for the motor driver connection and must not be pulled to an unexpected level
 during reset or flashing.
+
+## Local feeding schedule
+
+Four daily schedules are compiled into the firmware and run locally using
+SNTP; Home Assistant is not required at feeding time. Configure the
+`schedule_*_hour`, `schedule_*_minute`, and `schedule_*_scoops` substitutions
+in `petlibro-plaf101.yaml`.
+
+The scheduler requires valid network time, suppresses duplicate execution
+within a calendar day, and skips a slot if another feeding is already active.
+It does not replay missed feedings after reboot or time synchronization.

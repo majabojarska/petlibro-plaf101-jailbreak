@@ -15,6 +15,18 @@ substitutions:
   default_scoops: "1"
   min_scoops: "0"
   max_scoops: "6"
+  schedule_1_hour: "8"
+  schedule_1_minute: "0"
+  schedule_1_scoops: "1"
+  schedule_2_hour: "12"
+  schedule_2_minute: "0"
+  schedule_2_scoops: "1"
+  schedule_3_hour: "18"
+  schedule_3_minute: "0"
+  schedule_3_scoops: "1"
+  schedule_4_hour: "22"
+  schedule_4_minute: "0"
+  schedule_4_scoops: "1"
 
 logger:
   baud_rate: 115200
@@ -109,6 +121,19 @@ globals:
     type: bool
     restore_value: false
     initial_value: "false"
+  - id: last_schedule_day
+    type: int
+    restore_value: false
+    initial_value: "-1"
+  - id: last_schedule_slot
+    type: int
+    restore_value: false
+    initial_value: "-1"
+
+time:
+  - platform: sntp
+    id: feeder_time
+    timezone: Europe/Warsaw
 
 button:
   - platform: template
@@ -359,6 +384,74 @@ script:
             - delay: 500ms
 
 interval:
+  - interval: 10s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              auto now = id(feeder_time).now();
+              return now.is_valid() && !id(feed_in_progress);
+          then:
+            - if:
+                condition:
+                  lambda: |-
+                    auto now = id(feeder_time).now();
+                    return now.hour == ${schedule_1_hour} &&
+                           now.minute == ${schedule_1_minute} &&
+                           (id(last_schedule_day) != now.day_of_year ||
+                            id(last_schedule_slot) != 1);
+                then:
+                  - lambda: |-
+                      auto now = id(feeder_time).now();
+                      id(requested_scoops) = ${schedule_1_scoops};
+                      id(last_schedule_day) = now.day_of_year;
+                      id(last_schedule_slot) = 1;
+                  - script.execute: script_feed
+            - if:
+                condition:
+                  lambda: |-
+                    auto now = id(feeder_time).now();
+                    return now.hour == ${schedule_2_hour} &&
+                           now.minute == ${schedule_2_minute} &&
+                           (id(last_schedule_day) != now.day_of_year ||
+                            id(last_schedule_slot) != 2);
+                then:
+                  - lambda: |-
+                      auto now = id(feeder_time).now();
+                      id(requested_scoops) = ${schedule_2_scoops};
+                      id(last_schedule_day) = now.day_of_year;
+                      id(last_schedule_slot) = 2;
+                  - script.execute: script_feed
+            - if:
+                condition:
+                  lambda: |-
+                    auto now = id(feeder_time).now();
+                    return now.hour == ${schedule_3_hour} &&
+                           now.minute == ${schedule_3_minute} &&
+                           (id(last_schedule_day) != now.day_of_year ||
+                            id(last_schedule_slot) != 3);
+                then:
+                  - lambda: |-
+                      auto now = id(feeder_time).now();
+                      id(requested_scoops) = ${schedule_3_scoops};
+                      id(last_schedule_day) = now.day_of_year;
+                      id(last_schedule_slot) = 3;
+                  - script.execute: script_feed
+            - if:
+                condition:
+                  lambda: |-
+                    auto now = id(feeder_time).now();
+                    return now.hour == ${schedule_4_hour} &&
+                           now.minute == ${schedule_4_minute} &&
+                           (id(last_schedule_day) != now.day_of_year ||
+                            id(last_schedule_slot) != 4);
+                then:
+                  - lambda: |-
+                      auto now = id(feeder_time).now();
+                      id(requested_scoops) = ${schedule_4_scoops};
+                      id(last_schedule_day) = now.day_of_year;
+                      id(last_schedule_slot) = 4;
+                  - script.execute: script_feed
   - interval: 2s
     then:
       - if:
