@@ -13,8 +13,8 @@ esp32:
 
 substitutions:
   default_scoops: "1"
-  min_scoops: "0"
-  max_scoops: "6"
+  scoops_min: "1"
+  scoops_max: "6"
   schedule_1_hour: "8"
   schedule_1_minute: "0"
   schedule_1_scoops: "1"
@@ -41,7 +41,6 @@ web_server:
 
 ota:
   - platform: esphome
-    id: my_ota
     encryption:
 
 wifi:
@@ -66,10 +65,10 @@ api:
         - if:
             condition:
               lambda: |-
-                return scoops < 1 || scoops > 6;
+                return scoops < ${scoops_min} || scoops > ${scoops_max};
             then:
               - logger.log:
-                  format: "Rejected feed request: scoops must be between 1 and 6."
+                  format: "Rejected feed request: scoops must be between ${scoops_min} and ${scoops_max}."
                   level: WARN
               - lambda: |-
                   id(feed_fault) = true;
@@ -137,7 +136,6 @@ time:
 
 button:
   - platform: template
-    id: feed_once
     name: "Feed one scoop"
     icon: "mdi:cat"
     on_press:
@@ -150,7 +148,7 @@ button:
               script.is_running: script_feed
           then:
             - lambda: |-
-                id(requested_scoops) = 1;
+                id(requested_scoops) = $default_scoops;
       - script.execute: script_feed
 
 number:
@@ -159,9 +157,9 @@ number:
     name: "Manual dispense scoops"
     icon: mdi:cup
     entity_category: config
-    min_value: 1
-    max_value: $max_scoops
-    initial_value: 1
+    min_value: $scoops_min
+    max_value: $scoops_max
+    initial_value: $default_scoops
     optimistic: true
     step: 1
     restore_value: true
@@ -172,7 +170,6 @@ binary_sensor:
   # Physical buttons on the front
   - platform: gpio
     name: "REC button (IO0 - GPIO0)"
-    id: physical_rec_button
     pin:
       number: GPIO0
       mode:
@@ -205,7 +202,6 @@ binary_sensor:
 
   - platform: gpio
     name: "SET button (IO3 - GPIO3)"
-    id: physical_set_button
     pin:
       number: GPIO3
       mode:
@@ -218,7 +214,6 @@ binary_sensor:
   # Endstop on motor axle, detects 60-degree rotation increments (IO10 / GPIO10).
   - platform: gpio
     name: "M_DET (IO10 - GPIO10)"
-    id: physical_motor_endstop
     pin:
       number: GPIO10
       mode:
@@ -266,6 +261,7 @@ sensor:
 
   - id: rssi_sensor
     platform: wifi_signal
+    name: "WiFi Signal"
     update_interval: 30s
 
   - platform: template
