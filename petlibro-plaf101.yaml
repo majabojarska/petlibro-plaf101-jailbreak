@@ -57,8 +57,8 @@ api:
   encryption:
     key: !secret petlibro_plaf101_api_key
   reboot_timeout: 0s
-  services:
-    - service: feed
+  actions:
+    - action: feed
       variables:
         scoops: int
       then:
@@ -90,7 +90,7 @@ api:
                         id(feed_fault) = false;
                         id(last_feed_result).publish_state("running");
                     - script.execute: script_feed
-    - service: stop_feeding
+    - action: stop_feeding
       then:
         - if:
             condition:
