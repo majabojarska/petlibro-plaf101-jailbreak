@@ -64,6 +64,9 @@ SNTP; Home Assistant is not required at feeding time. Configure the
 `schedule_*_hour`, `schedule_*_minute`, and `schedule_*_scoops` substitutions
 in `petlibro-plaf101.yaml`.
 
+Set a schedule's scoop count to `0` to disable that scheduled feeding without
+removing its time slot.
+
 The scheduler requires valid network time, suppresses duplicate execution
 within a calendar day, and skips a slot if another feeding is already active.
 It does not replay missed feedings after reboot or time synchronization.

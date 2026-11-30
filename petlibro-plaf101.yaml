@@ -13,7 +13,7 @@ esp32:
 
 substitutions:
   default_scoops: "1"
-  scoops_min: "1"
+  scoops_min: "0"
   scoops_max: "6"
   schedule_1_hour: "8"
   schedule_1_minute: "0"
@@ -335,30 +335,41 @@ script:
           id(feed_in_progress) = true;
           id(feed_fault) = false;
           id(last_feed_result).publish_state("running");
-      - switch.turn_on: motor_driver
-      - wait_until:
-          condition:
-            lambda: |-
-              return id(dispensed_scoops) >= id(requested_scoops);
-          timeout: 60s
       - if:
           condition:
             lambda: |-
-              return id(dispensed_scoops) < id(requested_scoops);
+              return id(requested_scoops) == 0;
           then:
             - logger.log:
-                format: "Feed timed out after %d/%d scoops."
-                level: ERROR
-                args:
-                  - id(dispensed_scoops)
-                  - id(requested_scoops)
+                format: "Feed skipped because requested scoops is zero."
+                level: INFO
             - lambda: |-
-                id(feed_fault) = true;
-                id(last_feed_result).publish_state("timeout");
-      - switch.turn_off: motor_driver
+                id(last_feed_result).publish_state("skipped");
+          else:
+            - switch.turn_on: motor_driver
+            - wait_until:
+                condition:
+                  lambda: |-
+                    return id(dispensed_scoops) >= id(requested_scoops);
+                timeout: 60s
+            - if:
+                condition:
+                  lambda: |-
+                    return id(dispensed_scoops) < id(requested_scoops);
+                then:
+                  - logger.log:
+                      format: "Feed timed out after %d/%d scoops."
+                      level: ERROR
+                      args:
+                        - id(dispensed_scoops)
+                        - id(requested_scoops)
+                  - lambda: |-
+                      id(feed_fault) = true;
+                      id(last_feed_result).publish_state("timeout");
+            - switch.turn_off: motor_driver
       - lambda: |-
           id(feed_in_progress) = false;
-          if (!id(feed_fault)) {
+          if (id(requested_scoops) > 0 && !id(feed_fault)) {
             id(last_feed_result).publish_state("complete");
           }
 
