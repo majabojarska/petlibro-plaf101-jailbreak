@@ -9,6 +9,11 @@ esphome:
 esp8266:
   board: nodemcuv2
 
+substitutions:
+  default_scoops: "1"
+  min_scoops: "0"
+  max_scoops: "6"
+
 logger:
 
 web_server:
@@ -47,6 +52,21 @@ button:
           format: "feed_once on_press. Calling script script_feed."
           level: DEBUG
       - script.execute: script_feed
+
+number:
+  - platform: template
+    id: default_scoops
+    name: "Manual dispense scoops"
+    icon: mdi:cup
+    entity_category: config
+    min_value: 1
+    max_value: $max_scoops
+    initial_value: 1
+    optimistic: true
+    step: 1
+    restore_value: true
+    unit_of_measurement: scoops
+    mode: slider
 
 binary_sensor:
   # Physical buttons on the front
