@@ -37,7 +37,7 @@ substitutions:
 
 logger:
   # level: debug
-  baud_rate: 115200
+  baud_rate: 0
 
 web_server:
   port: 80
@@ -61,6 +61,12 @@ wifi:
   min_auth_mode: wpa2
   ap:
     password: !secret petlibro_plaf101_wifi_ap_password
+
+# Will have a i2c display here
+i2c:
+  sda: GPIO20
+  scl: GPIO21
+  scan: true
 
 captive_portal:
 
@@ -177,7 +183,7 @@ button:
 select:
   - platform: template
     id: manual_scoops
-    name: "Serving size (scoops)"
+    name: "Serving Size (Scoops)"
     icon: mdi:cup
     entity_category: config
     options:

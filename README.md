@@ -42,18 +42,17 @@ chip GPIO numbers; the corresponding board labels are included for clarity:
 | Motor endstop | IO10 | GPIO10 |
 | Blue LED | IO6 | GPIO6 |
 | Red LED | IO7 | GPIO7 |
-| Status LED | IO4 | GPIO4 |
 
 GPIO2, GPIO8, and GPIO9 are intentionally unused because they are strapping
-pins or control boot/download mode. GPIO20 (RX) and GPIO21 (TX) remain
-available for the hardware UART and ESPHome logger output. GPIO6 and GPIO7
-need normal boot-time levels; avoid strong external pulls or heavy loads on
-those pins. GPIO5 is retained
+pins or control boot/download mode. GPIO20 and GPIO21 are used for I²C SDA and SCL. Hardware UART logging is
+disabled; ESPHome logs remain available through the native API. GPIO6 and
+GPIO7 need normal boot-time levels; avoid strong external pulls or heavy loads
+on those pins. GPIO5 is retained
 for the motor driver connection and must not be pulled to an unexpected level
 during reset or flashing.
 
-The physical buttons use internal pull-ups and are active-low. The UART is
-available on GPIO21 (TX) and GPIO20 (RX) at 115200 baud.
+The physical buttons use internal pull-ups and are active-low. An I²C display
+can use GPIO20 (SDA) and GPIO21 (SCL); use 3.3 V pull-ups, typically 4.7 kΩ.
 
 ## Feeding controls
 
