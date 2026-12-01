@@ -280,6 +280,15 @@ binary_sensor:
                       return id(dispensed_scoops) >= id(requested_scoops);
                   then:
                     - switch.turn_off: motor_driver
+            else:
+              - if:
+                  condition:
+                    switch.is_on: motor_driver
+                  then:
+                    - logger.log:
+                        format: "Motor stopped by endstop safety limit."
+                        level: WARN
+                    - switch.turn_off: motor_driver
 
   - platform: template
     name: "feeding"
