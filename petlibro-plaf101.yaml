@@ -77,7 +77,7 @@ api:
             format: "api feed requested: %d scoops."
             level: info
             args:
-              - scoops
+              - static_cast<int>(scoops)
         - if:
             condition:
               lambda: |-
