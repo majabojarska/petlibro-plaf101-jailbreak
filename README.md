@@ -71,6 +71,15 @@ If no endstop click is detected within the configured
 `motor_runaway_timeout_ms` (currently 3000 ms), the motor is stopped and the
 feed is reported as a runaway fault.
 
+## Known issues
+
+Some ESP32-C3 access-point combinations can repeatedly fail authentication
+with `AUTH_EXPIRE`, even when the credentials are correct. This is tracked in
+[arduino-esp32#6767](https://github.com/espressif/arduino-esp32/issues/6767).
+The configuration therefore retains `wifi.output_power: 8.5dB` as a workaround.
+If Wi-Fi is stable with your access point, higher output power can be tested,
+but revert to `8.5dB` if `AUTH_EXPIRE` returns.
+
 ## Local feeding schedule
 
 Four daily schedules are compiled into the firmware and run locally using

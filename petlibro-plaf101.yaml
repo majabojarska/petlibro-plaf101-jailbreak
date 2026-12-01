@@ -54,7 +54,9 @@ ota:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
-  output_power: 8.5db
+  # Workaround for ESP32-C3 AUTH_EXPIRE failures with some access points.
+  # See https://github.com/espressif/arduino-esp32/issues/6767
+  output_power: 8.5dB
   domain: !secret domain
   min_auth_mode: wpa2
   ap:
