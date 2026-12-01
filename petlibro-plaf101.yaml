@@ -381,11 +381,6 @@ switch:
     restore_mode: always_off
     disabled_by_default: true # controls frontend presence
 
-status_led:
-  pin:
-    number: GPIO2
-    inverted: true
-
 script:
   - id: script_feed
     mode: single

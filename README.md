@@ -42,12 +42,13 @@ chip GPIO numbers; the corresponding board labels are included for clarity:
 | Motor endstop | IO10 | GPIO10 |
 | Blue LED | IO6 | GPIO6 |
 | Red LED | IO7 | GPIO7 |
-| Status LED | IO2 | GPIO2 |
+| Status LED | IO4 | GPIO4 |
 
-GPIO8 and GPIO9 are intentionally unused because they control boot/download
-mode. GPIO20 (RX) and GPIO21 (TX) remain available for the hardware UART and
-ESPHome logger output. GPIO2, GPIO6, and GPIO7 need normal boot-time levels;
-avoid strong external pulls or heavy loads on those pins. GPIO5 is retained
+GPIO2, GPIO8, and GPIO9 are intentionally unused because they are strapping
+pins or control boot/download mode. GPIO20 (RX) and GPIO21 (TX) remain
+available for the hardware UART and ESPHome logger output. GPIO6 and GPIO7
+need normal boot-time levels; avoid strong external pulls or heavy loads on
+those pins. GPIO5 is retained
 for the motor driver connection and must not be pulled to an unexpected level
 during reset or flashing.
 
