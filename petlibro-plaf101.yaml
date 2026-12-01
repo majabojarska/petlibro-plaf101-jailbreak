@@ -5,11 +5,17 @@ esphome:
     - priority: 800
       then:
         - switch.turn_off: motor_driver
+    - priority: 200
+      then:
+        - wait_until:
+            condition:
+              wifi.connected:
+            timeout: 5s
 
 esp32:
   board: esp32-c3-devkitm-1
   framework:
-    type: arduino
+    type: esp-idf
 
 substitutions:
   default_scoops: "1"
@@ -29,6 +35,7 @@ substitutions:
   schedule_4_scoops: "1"
 
 logger:
+  # level: DEBUG
   baud_rate: 115200
 
 web_server:
@@ -46,6 +53,7 @@ ota:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
+  output_power: 8.5dB
   domain: !secret domain
   min_auth_mode: WPA2
   ap:
@@ -378,7 +386,7 @@ script:
           level: DEBUG
 
   - id: flash_wifi_error
-    mode: restart
+    mode: single
     then:
       - while:
           condition:
@@ -472,4 +480,9 @@ interval:
                 then:
                   - switch.turn_on: led1_red
           else:
-            - script.execute: flash_wifi_error
+            - if:
+                condition:
+                  not:
+                    script.is_running: flash_wifi_error
+                then:
+                  - script.execute: flash_wifi_error
