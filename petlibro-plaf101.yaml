@@ -291,7 +291,7 @@ sensor:
   - id: uptime_sensor
     platform: uptime
     type: seconds
-    name: uptime sensor
+    name: Uptime Sensor
     update_interval: 60s
 
   - id: rssi_sensor
