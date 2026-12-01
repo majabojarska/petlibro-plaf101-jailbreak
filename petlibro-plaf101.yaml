@@ -289,18 +289,17 @@ binary_sensor:
                     - switch.turn_off: motor_driver
 
   - platform: template
-    name: "feeding"
-    id: feeding_sensor
-    entity_category: diagnostic
-    lambda: |-
-      return id(feed_in_progress);
-
-  - platform: template
     name: "feed fault"
     id: feed_fault_sensor
     entity_category: diagnostic
     lambda: |-
       return id(feed_fault);
+
+  - platform: template
+    name: "motor running"
+    entity_category: diagnostic
+    lambda: |-
+      return id(motor_driver).state;
 
 sensor:
   - id: uptime_sensor
@@ -316,7 +315,7 @@ sensor:
 
   - platform: template
     id: requested_scoops_sensor
-    name: "requested scoops"
+    name: "feed requested scoops"
     entity_category: diagnostic
     accuracy_decimals: 0
     lambda: |-
@@ -334,7 +333,7 @@ sensor:
 
 text_sensor:
   - platform: template
-    name: "last feed result"
+    name: "feed result"
     id: last_feed_result
     entity_category: diagnostic
     update_interval: never
