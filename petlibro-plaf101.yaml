@@ -1,6 +1,6 @@
 esphome:
   name: petlibro-plaf101
-  friendly_name: Petlibro PLAF101
+  friendly_name: petlibro plaf101
   on_boot:
     - priority: 800
       then:
@@ -21,6 +21,7 @@ substitutions:
   default_scoops: "1"
   scoops_min: "0"
   scoops_max: "6"
+  motor_runaway_timeout_ms: "3000"
   schedule_1_hour: "8"
   schedule_1_minute: "0"
   schedule_1_scoops: "1"
@@ -35,7 +36,7 @@ substitutions:
   schedule_4_scoops: "1"
 
 logger:
-  # level: DEBUG
+  # level: debug
   baud_rate: 115200
 
 web_server:
@@ -53,9 +54,9 @@ ota:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
-  output_power: 8.5dB
+  output_power: 8.5db
   domain: !secret domain
-  min_auth_mode: WPA2
+  min_auth_mode: wpa2
   ap:
     password: !secret petlibro_plaf101_wifi_ap_password
 
@@ -70,26 +71,33 @@ api:
       variables:
         scoops: int
       then:
+        - logger.log:
+            format: "api feed requested: %d scoops."
+            level: info
+            args:
+              - scoops
         - if:
             condition:
               lambda: |-
                 return scoops < ${scoops_min} || scoops > ${scoops_max};
             then:
               - logger.log:
-                  format: "Rejected feed request: scoops must be between ${scoops_min} and ${scoops_max}."
-                  level: WARN
+                  format: "rejected feed request: scoops must be between ${scoops_min} and ${scoops_max}."
+                  level: warn
               - lambda: |-
                   id(feed_fault) = true;
+                  id(feed_fault_reason).publish_state("requested scoop count is outside the configured range.");
                   id(last_feed_result).publish_state("rejected");
             else:
               - if:
                   condition:
                     lambda: |-
-                      return id(feed_in_progress);
+                      return id(feed_in_progress) ||
+                             id(script_feed).is_running();
                   then:
                     - logger.log:
-                        format: "Rejected feed request while another feed is active."
-                        level: WARN
+                        format: "rejected feed request while another feed is active."
+                        level: warn
                     - lambda: |-
                         id(last_feed_result).publish_state("busy");
                   else:
@@ -109,6 +117,7 @@ api:
               - lambda: |-
                   id(feed_in_progress) = false;
                   id(feed_fault) = true;
+                  id(feed_fault_reason).publish_state("feeding stopped by api request.");
                   id(last_feed_result).publish_state("stopped");
 
 globals:
@@ -128,6 +137,14 @@ globals:
     type: bool
     restore_value: false
     initial_value: "false"
+  - id: feed_abort
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: last_endstop_ms
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
   - id: last_schedule_day
     type: int
     restore_value: false
@@ -144,12 +161,12 @@ time:
 
 button:
   - platform: template
-    name: "Feed one scoop"
+    name: "feed one scoop"
     icon: "mdi:cat"
     on_press:
       - logger.log:
-          format: "feed_once on_press. Calling script script_feed."
-          level: DEBUG
+          format: "feed_once on_press. calling script script_feed."
+          level: debug
       - if:
           condition:
             not:
@@ -159,45 +176,10 @@ button:
                 id(requested_scoops) = $default_scoops;
       - script.execute: script_feed
 
-number:
   - platform: template
-    id: default_scoops
-    name: "Manual dispense scoops"
-    icon: mdi:cup
-    entity_category: config
-    min_value: $scoops_min
-    max_value: $scoops_max
-    initial_value: $default_scoops
-    optimistic: true
-    step: 1
-    restore_value: true
-    unit_of_measurement: scoops
-    mode: slider
-
-binary_sensor:
-  # Physical buttons on the front
-  - platform: gpio
-    name: "REC button (IO0 - GPIO0)"
-    pin:
-      number: GPIO0
-      mode:
-        input: true
-        pullup: false
-    filters:
-      - invert:
-      - delayed_on_off: 25ms
-
-  - platform: gpio
-    name: "FEED button (IO1 - GPIO1)"
-    id: physical_feed_button
-    pin:
-      number: GPIO1
-      mode:
-        input: true
-        pullup: false
-    filters:
-      - invert:
-      - delayed_on_off: 25ms
+    id: feed_manual
+    name: "feed configured scoops"
+    icon: "mdi:food-drumstick"
     on_press:
       - if:
           condition:
@@ -205,23 +187,74 @@ binary_sensor:
               script.is_running: script_feed
           then:
             - lambda: |-
-                id(requested_scoops) = static_cast<int>(id(default_scoops).state);
-      - script.execute: script_feed
+                id(requested_scoops) = atoi(id(manual_scoops).current_option().c_str());
+            - script.execute: script_feed
 
+select:
+  - platform: template
+    id: manual_scoops
+    name: "scoop count selection"
+    icon: mdi:cup
+    entity_category: config
+    options:
+      - "1"
+      - "2"
+      - "3"
+      - "4"
+      - "5"
+      - "6"
+    initial_option: $default_scoops
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - logger.log:
+            format: "configured scoop count changed to %s."
+            level: info
+            args:
+              - x.c_str()
+
+binary_sensor:
+  # physical buttons on the front
   - platform: gpio
-    name: "SET button (IO3 - GPIO3)"
+    name: "rec button (io0 - gpio0)"
     pin:
-      number: GPIO3
+      number: GPIO0
       mode:
         input: true
-        pullup: false
+        pullup: true
     filters:
       - invert:
       - delayed_on_off: 25ms
 
-  # Endstop on motor axle, detects 60-degree rotation increments (IO10 / GPIO10).
   - platform: gpio
-    name: "M_DET (IO10 - GPIO10)"
+    name: "feed button (io1 - gpio1)"
+    id: physical_feed_button
+    pin:
+      number: GPIO1
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - invert:
+      - delayed_on_off: 25ms
+    on_press:
+      - button.press: feed_manual
+
+  - platform: gpio
+    name: "set button (io3 - gpio3)"
+    pin:
+      number: GPIO3
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - invert:
+      - delayed_on_off: 25ms
+
+  # endstop on motor axle, detects 60-degree rotation increments (io10 / gpio10).
+  - platform: gpio
+    name: "m_det (io10 - gpio10)"
     pin:
       number: GPIO10
       mode:
@@ -237,8 +270,9 @@ binary_sensor:
                 return id(feed_in_progress);
             then:
               - lambda: |-
+                  id(last_endstop_ms) = millis();
                   id(dispensed_scoops)++;
-                  ESP_LOGD("feeder", "Endstop click %d/%d",
+                  ESP_LOGD("feeder", "endstop click %d/%d",
                            id(dispensed_scoops), id(requested_scoops));
               - if:
                   condition:
@@ -248,14 +282,14 @@ binary_sensor:
                     - switch.turn_off: motor_driver
 
   - platform: template
-    name: "Feeding"
+    name: "feeding"
     id: feeding_sensor
     entity_category: diagnostic
     lambda: |-
       return id(feed_in_progress);
 
   - platform: template
-    name: "Feed Fault"
+    name: "feed fault"
     id: feed_fault_sensor
     entity_category: diagnostic
     lambda: |-
@@ -265,16 +299,16 @@ sensor:
   - id: uptime_sensor
     platform: uptime
     type: seconds
-    name: Uptime Sensor
+    name: uptime sensor
 
   - id: rssi_sensor
     platform: wifi_signal
-    name: "WiFi Signal"
+    name: "wifi signal"
     update_interval: 30s
 
   - platform: template
     id: requested_scoops_sensor
-    name: "Requested Scoops"
+    name: "requested scoops"
     entity_category: diagnostic
     accuracy_decimals: 0
     lambda: |-
@@ -283,7 +317,7 @@ sensor:
 
   - platform: template
     id: dispensed_scoops_sensor
-    name: "Dispensed Scoops"
+    name: "dispensed scoops"
     entity_category: diagnostic
     accuracy_decimals: 0
     lambda: |-
@@ -292,8 +326,14 @@ sensor:
 
 text_sensor:
   - platform: template
-    name: "Last Feed Result"
+    name: "last feed result"
     id: last_feed_result
+    entity_category: diagnostic
+    update_interval: never
+
+  - platform: template
+    name: "feed fault reason"
+    id: feed_fault_reason
     entity_category: diagnostic
     update_interval: never
 
@@ -304,7 +344,7 @@ switch:
       number: GPIO6
       mode: output
     inverted: true
-    restore_mode: ALWAYS_OFF
+    restore_mode: always_off
 
   - id: led1_red
     platform: gpio
@@ -312,68 +352,90 @@ switch:
       number: GPIO7
       mode: output
     inverted: true
-    restore_mode: ALWAYS_OFF
+    restore_mode: always_off
 
-  # We only need the motor to spin in one direction, so
+  # we only need the motor to spin in one direction, so
   # grounding in_a while driving in_b high should be enough.
-  # pin 3 (in_b) straight to GPIO5
+  # pin 3 (in_b) straight to gpio5
   - id: motor_driver
     name: motor
     platform: gpio
     pin:
       number: GPIO5
       mode: output
-    restore_mode: ALWAYS_OFF
-    disabled_by_default: true # Controls frontend presence
+    restore_mode: always_off
+    disabled_by_default: true # controls frontend presence
 
 status_led:
   pin:
     number: GPIO2
-    inverted: True
+    inverted: true
 
 script:
   - id: script_feed
     mode: single
     then:
       - logger.log:
-          format: "script_feed script begin."
-          level: DEBUG
+          format: "feed requested: %d scoops."
+          level: info
+          args:
+            - id(requested_scoops)
       - lambda: |-
           id(dispensed_scoops) = 0;
-          id(feed_in_progress) = true;
           id(feed_fault) = false;
-          id(last_feed_result).publish_state("running");
+          id(feed_abort) = false;
+          id(last_endstop_ms) = millis();
+          id(feed_fault_reason).publish_state("");
+          id(feed_in_progress) = id(requested_scoops) > 0;
+          if (id(requested_scoops) > 0) {
+            id(last_feed_result).publish_state("running");
+          } else {
+            id(last_feed_result).publish_state("skipped");
+          }
       - if:
           condition:
             lambda: |-
               return id(requested_scoops) == 0;
           then:
             - logger.log:
-                format: "Feed skipped because requested scoops is zero."
-                level: INFO
-            - lambda: |-
-                id(last_feed_result).publish_state("skipped");
+                format: "ignoring feed request because requested scoops is zero."
+                level: info
           else:
             - switch.turn_on: motor_driver
             - wait_until:
                 condition:
                   lambda: |-
-                    return id(dispensed_scoops) >= id(requested_scoops);
+                    return id(feed_abort) ||
+                           id(dispensed_scoops) >= id(requested_scoops);
                 timeout: 60s
             - if:
                 condition:
                   lambda: |-
-                    return id(dispensed_scoops) < id(requested_scoops);
+                    return id(feed_abort);
                 then:
                   - logger.log:
-                      format: "Feed timed out after %d/%d scoops."
-                      level: ERROR
-                      args:
-                        - id(dispensed_scoops)
-                        - id(requested_scoops)
+                      format: "feed stopped: endstop produced no tick for more than 5 seconds."
+                      level: error
                   - lambda: |-
                       id(feed_fault) = true;
-                      id(last_feed_result).publish_state("timeout");
+                      id(feed_fault_reason).publish_state("no endstop tick detected within the motor runaway timeout.");
+                      id(last_feed_result).publish_state("runaway");
+                else:
+                  - if:
+                      condition:
+                        lambda: |-
+                          return id(dispensed_scoops) < id(requested_scoops);
+                      then:
+                        - logger.log:
+                            format: "feed timed out after %d/%d scoops."
+                            level: error
+                            args:
+                              - id(dispensed_scoops)
+                              - id(requested_scoops)
+                        - lambda: |-
+                            id(feed_fault) = true;
+                            id(feed_fault_reason).publish_state("overall feed timeout expired before all scoops were dispensed.");
+                            id(last_feed_result).publish_state("timeout");
             - switch.turn_off: motor_driver
       - lambda: |-
           id(feed_in_progress) = false;
@@ -383,7 +445,7 @@ script:
 
       - logger.log:
           format: "script_feed script complete."
-          level: DEBUG
+          level: debug
 
   - id: flash_wifi_error
     mode: single
@@ -399,6 +461,20 @@ script:
             - delay: 500ms
 
 interval:
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(feed_in_progress) && id(requested_scoops) > 0 &&
+                     (millis() - id(last_endstop_ms)) > ${motor_runaway_timeout_ms};
+          then:
+            - logger.log:
+                format: "motor runaway protection: no endstop tick within ${motor_runaway_timeout_ms} ms."
+                level: error
+            - lambda: |-
+                id(feed_abort) = true;
+            - switch.turn_off: motor_driver
   - interval: 10s
     then:
       - if:
