@@ -59,7 +59,7 @@ available on GPIO21 (TX) and GPIO20 (RX) at 115200 baud.
 The **Scoop count** select chooses `0` through `6` scoops. The **Feed
 configured scoops** button snapshots that selection and starts a feed; changing
 the selection alone never starts the motor. The physical FEED button uses the
-same configured value. **Feed one scoop** is available as a separate action.
+same configured value.
 
 Setting the scoop count to `0` ignores the request and never starts the motor.
 The read-only **Motor Running** diagnostic reports the actual motor output.
