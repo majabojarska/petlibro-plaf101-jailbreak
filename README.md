@@ -28,12 +28,6 @@ lefthook install
 The pre-commit hook scans staged changes for secrets and validates the
 ESPHome configuration. Never commit `secrets.yaml`.
 
-## To-do
-
-- LEDs for communicating error states.
-- Export error states via binary sensors.
-- Overrun protection.
-
 ## ESP32-C3 Super Mini wiring
 
 The firmware targets the generic ESP32-C3 Super Mini. GPIO numbers below are
@@ -56,6 +50,26 @@ ESPHome logger output. GPIO2, GPIO6, and GPIO7 need normal boot-time levels;
 avoid strong external pulls or heavy loads on those pins. GPIO5 is retained
 for the motor driver connection and must not be pulled to an unexpected level
 during reset or flashing.
+
+The physical buttons use internal pull-ups and are active-low. The UART is
+available on GPIO21 (TX) and GPIO20 (RX) at 115200 baud.
+
+## Feeding controls
+
+The **Scoop count** select chooses `0` through `6` scoops. The **Feed
+configured scoops** button snapshots that selection and starts a feed; changing
+the selection alone never starts the motor. The physical FEED button uses the
+same configured value. **Feed one scoop** is available as a separate action.
+
+Setting the scoop count to `0` ignores the request and never starts the motor.
+The read-only **Motor Running** diagnostic reports the actual motor output.
+Feed faults, results, requested scoops, dispensed scoops, and Wi-Fi signal
+strength are also exposed diagnostically. If the motor is activated
+independently, the next endstop click stops it as a safety measure.
+
+If no endstop click is detected within the configured
+`motor_runaway_timeout_ms` (currently 3000 ms), the motor is stopped and the
+feed is reported as a runaway fault.
 
 ## Local feeding schedule
 
