@@ -334,28 +334,32 @@ text_sensor:
     name: "Schedule 1"
     entity_category: diagnostic
     lambda: |-
-      return {"${schedule_1_hour}:${schedule_1_minute} (${schedule_1_scoops} scoops)"};
+      return str_sprintf("%02d:%02d (%s scoops)", ${schedule_1_hour},
+                         ${schedule_1_minute}, "${schedule_1_scoops}");
     update_interval: 60s
 
   - platform: template
     name: "Schedule 2"
     entity_category: diagnostic
     lambda: |-
-      return {"${schedule_2_hour}:${schedule_2_minute} (${schedule_2_scoops} scoops)"};
+      return str_sprintf("%02d:%02d (%s scoops)", ${schedule_2_hour},
+                         ${schedule_2_minute}, "${schedule_2_scoops}");
     update_interval: 60s
 
   - platform: template
     name: "Schedule 3"
     entity_category: diagnostic
     lambda: |-
-      return {"${schedule_3_hour}:${schedule_3_minute} (${schedule_3_scoops} scoops)"};
+      return str_sprintf("%02d:%02d (%s scoops)", ${schedule_3_hour},
+                         ${schedule_3_minute}, "${schedule_3_scoops}");
     update_interval: 60s
 
   - platform: template
     name: "Schedule 4"
     entity_category: diagnostic
     lambda: |-
-      return {"${schedule_4_hour}:${schedule_4_minute} (${schedule_4_scoops} scoops)"};
+      return str_sprintf("%02d:%02d (%s scoops)", ${schedule_4_hour},
+                         ${schedule_4_minute}, "${schedule_4_scoops}");
     update_interval: 60s
 
 switch:
