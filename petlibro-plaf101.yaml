@@ -124,7 +124,7 @@ globals:
   - id: requested_scoops
     type: int
     restore_value: false
-    initial_value: "1"
+    initial_value: "0"
   - id: dispensed_scoops
     type: int
     restore_value: false
