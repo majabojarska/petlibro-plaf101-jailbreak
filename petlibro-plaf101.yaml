@@ -217,7 +217,7 @@ select:
 binary_sensor:
   # physical buttons on the front
   - platform: gpio
-    name: "rec button (io0 - gpio0)"
+    name: "rec button (gpio0)"
     pin:
       number: GPIO0
       mode:
@@ -228,7 +228,7 @@ binary_sensor:
       - delayed_on_off: 25ms
 
   - platform: gpio
-    name: "feed button (io1 - gpio1)"
+    name: "feed button (gpio1)"
     id: physical_feed_button
     pin:
       number: GPIO1
@@ -242,7 +242,7 @@ binary_sensor:
       - button.press: feed_manual
 
   - platform: gpio
-    name: "set button (io3 - gpio3)"
+    name: "set button (gpio3)"
     pin:
       number: GPIO3
       mode:
@@ -254,7 +254,7 @@ binary_sensor:
 
   # endstop on motor axle, detects 60-degree rotation increments (io10 / gpio10).
   - platform: gpio
-    name: "m_det (io10 - gpio10)"
+    name: "m_det (gpio10)"
     pin:
       number: GPIO10
       mode:
@@ -418,7 +418,7 @@ script:
                       level: error
                   - lambda: |-
                       id(feed_fault) = true;
-                      id(feed_fault_reason).publish_state("no endstop tick detected within the motor runaway timeout.");
+                      id(feed_fault_reason).publish_state("no endstop tick detected within the motor runaway timeout (${motor_runaway_timeout_ms} ms).");
                       id(last_feed_result).publish_state("runaway");
                 else:
                   - if:
