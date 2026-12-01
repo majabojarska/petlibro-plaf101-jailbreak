@@ -86,7 +86,6 @@ api:
                   level: warn
               - lambda: |-
                   id(feed_fault) = true;
-                  id(feed_fault_reason).publish_state("requested scoop count is outside the configured range.");
                   id(last_feed_result).publish_state("rejected");
             else:
               - if:
@@ -117,7 +116,6 @@ api:
               - lambda: |-
                   id(feed_in_progress) = false;
                   id(feed_fault) = true;
-                  id(feed_fault_reason).publish_state("feeding stopped by api request.");
                   id(last_feed_result).publish_state("stopped");
 
 globals:
@@ -309,11 +307,12 @@ sensor:
     platform: uptime
     type: seconds
     name: uptime sensor
+    update_interval: 60s
 
   - id: rssi_sensor
     platform: wifi_signal
     name: "wifi signal"
-    update_interval: 30s
+    update_interval: 60s
 
   - platform: template
     id: requested_scoops_sensor
@@ -322,7 +321,7 @@ sensor:
     accuracy_decimals: 0
     lambda: |-
       return id(requested_scoops);
-    update_interval: 1s
+    update_interval: 60s
 
   - platform: template
     id: dispensed_scoops_sensor
@@ -331,18 +330,12 @@ sensor:
     accuracy_decimals: 0
     lambda: |-
       return id(dispensed_scoops);
-    update_interval: 1s
+    update_interval: 60s
 
 text_sensor:
   - platform: template
     name: "last feed result"
     id: last_feed_result
-    entity_category: diagnostic
-    update_interval: never
-
-  - platform: template
-    name: "feed fault reason"
-    id: feed_fault_reason
     entity_category: diagnostic
     update_interval: never
 
@@ -394,7 +387,6 @@ script:
           id(feed_fault) = false;
           id(feed_abort) = false;
           id(last_endstop_ms) = millis();
-          id(feed_fault_reason).publish_state("");
           id(feed_in_progress) = id(requested_scoops) > 0;
           if (id(requested_scoops) > 0) {
             id(last_feed_result).publish_state("running");
@@ -427,7 +419,6 @@ script:
                       level: error
                   - lambda: |-
                       id(feed_fault) = true;
-                      id(feed_fault_reason).publish_state("no endstop tick detected within the motor runaway timeout (${motor_runaway_timeout_ms} ms).");
                       id(last_feed_result).publish_state("runaway");
                 else:
                   - if:
@@ -443,7 +434,6 @@ script:
                               - id(requested_scoops)
                         - lambda: |-
                             id(feed_fault) = true;
-                            id(feed_fault_reason).publish_state("overall feed timeout expired before all scoops were dispensed.");
                             id(last_feed_result).publish_state("timeout");
             - switch.turn_off: motor_driver
       - lambda: |-
