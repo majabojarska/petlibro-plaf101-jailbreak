@@ -22,18 +22,18 @@ substitutions:
   scoops_min: "0"
   scoops_max: "6"
   motor_runaway_timeout_ms: "3000"
-  schedule_1_hour: "8"
+  schedule_1_hour: "7"
   schedule_1_minute: "0"
-  schedule_1_scoops: "1"
+  schedule_1_scoops: "2"
   schedule_2_hour: "12"
   schedule_2_minute: "0"
-  schedule_2_scoops: "1"
+  schedule_2_scoops: "0"
   schedule_3_hour: "18"
   schedule_3_minute: "0"
-  schedule_3_scoops: "1"
+  schedule_3_scoops: "0"
   schedule_4_hour: "22"
   schedule_4_minute: "0"
-  schedule_4_scoops: "1"
+  schedule_4_scoops: "0"
 
 logger:
   # level: debug
