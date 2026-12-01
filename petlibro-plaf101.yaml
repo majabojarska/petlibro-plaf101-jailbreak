@@ -335,28 +335,28 @@ text_sensor:
     entity_category: diagnostic
     lambda: |-
       return {"${schedule_1_hour}:${schedule_1_minute} (${schedule_1_scoops} scoops)"};
-    update_interval: never
+    update_interval: 60s
 
   - platform: template
     name: "Schedule 2"
     entity_category: diagnostic
     lambda: |-
       return {"${schedule_2_hour}:${schedule_2_minute} (${schedule_2_scoops} scoops)"};
-    update_interval: never
+    update_interval: 60s
 
   - platform: template
     name: "Schedule 3"
     entity_category: diagnostic
     lambda: |-
       return {"${schedule_3_hour}:${schedule_3_minute} (${schedule_3_scoops} scoops)"};
-    update_interval: never
+    update_interval: 60s
 
   - platform: template
     name: "Schedule 4"
     entity_category: diagnostic
     lambda: |-
       return {"${schedule_4_hour}:${schedule_4_minute} (${schedule_4_scoops} scoops)"};
-    update_interval: never
+    update_interval: 60s
 
 switch:
   - id: led2_blue
