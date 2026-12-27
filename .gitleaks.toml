@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[allowlist]
+commits = [
+  "dc8ff104aa9c14c44d606b706bed27f0009a9085",
+  "bf3a81d562093ec21f4eb91786c4bef467fcb78a",
+]

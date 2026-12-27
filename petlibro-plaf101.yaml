@@ -1,128 +1,593 @@
 esphome:
   name: petlibro-plaf101
   friendly_name: Petlibro PLAF101
+  on_boot:
+    - priority: 800
+      then:
+        - switch.turn_off: motor_driver
+    - priority: 200
+      then:
+        - wait_until:
+            condition:
+              wifi.connected:
+            timeout: 5s
 
-esp8266:
-  board: nodemcuv2
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+substitutions:
+  default_scoops: "1"
+  scoops_min: "0"
+  scoops_max: "6"
+  motor_runaway_timeout_ms: "3000"
+  schedule_1_hour: "7"
+  schedule_1_minute: "0"
+  schedule_1_scoops: "2"
+  schedule_2_hour: "12"
+  schedule_2_minute: "0"
+  schedule_2_scoops: "0"
+  schedule_3_hour: "18"
+  schedule_3_minute: "0"
+  schedule_3_scoops: "0"
+  schedule_4_hour: "22"
+  schedule_4_minute: "0"
+  schedule_4_scoops: "0"
 
 logger:
+  # level: debug
+  baud_rate: 0
 
 web_server:
   port: 80
+  ota: false
   auth:
-    username: !secret web_server_username
-    password: !secret web_server_password
+    type: digest
+    username: !secret petlibro_plaf101_web_server_username
+    password: !secret petlibro_plaf101_web_server_password
+
+ota:
+  - platform: esphome
+    encryption:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # Workaround for ESP32-C3 AUTH_EXPIRE failures with some access points.
+  # See https://github.com/espressif/arduino-esp32/issues/6767
+  output_power: 8.5dB
+  domain: !secret domain
+  min_auth_mode: wpa2
+  ap:
+    password: !secret petlibro_plaf101_wifi_ap_password
+
+# Will have a i2c display here
+i2c:
+  sda: GPIO20
+  scl: GPIO21
+  scan: true
 
 captive_portal:
 
 api:
   encryption:
-    key: !secret api_encryption_key
+    key: !secret petlibro_plaf101_api_key
+  reboot_timeout: 0s
+  actions:
+    - action: feed
+      variables:
+        scoops: int
+      then:
+        - logger.log:
+            format: "api feed requested: %d scoops."
+            level: info
+            args:
+              - static_cast<int>(scoops)
+        - if:
+            condition:
+              lambda: |-
+                return scoops < ${scoops_min} || scoops > ${scoops_max};
+            then:
+              - logger.log:
+                  format: "rejected feed request: scoops must be between ${scoops_min} and ${scoops_max}."
+                  level: warn
+              - lambda: |-
+                  id(feed_fault) = true;
+                  id(last_feed_result).publish_state("rejected");
+            else:
+              - if:
+                  condition:
+                    lambda: |-
+                      return id(feed_in_progress) ||
+                             id(script_feed).is_running();
+                  then:
+                    - logger.log:
+                        format: "rejected feed request while another feed is active."
+                        level: warn
+                    - lambda: |-
+                        id(last_feed_result).publish_state("busy");
+                  else:
+                    - lambda: |-
+                        id(requested_scoops) = scoops;
+                        id(feed_fault) = false;
+                        id(last_feed_result).publish_state("running");
+                    - script.execute: script_feed
+    - action: stop_feeding
+      then:
+        - if:
+            condition:
+              script.is_running: script_feed
+            then:
+              - script.stop: script_feed
+              - switch.turn_off: motor_driver
+              - lambda: |-
+                  id(feed_in_progress) = false;
+                  id(feed_fault) = true;
+                  id(last_feed_result).publish_state("stopped");
 
-ota:
-  - platform: esphome
-    password: !secret ota_password
+globals:
+  - id: requested_scoops
+    type: int
+    restore_value: false
+    initial_value: "0"
+  - id: dispensed_scoops
+    type: int
+    restore_value: false
+    initial_value: "0"
+  - id: feed_in_progress
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: feed_fault
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: feed_abort
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: last_endstop_ms
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: last_schedule_day
+    type: int
+    restore_value: false
+    initial_value: "-1"
+  - id: last_schedule_slot
+    type: int
+    restore_value: false
+    initial_value: "-1"
 
-wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
+time:
+  - platform: sntp
+    id: feeder_time
+    timezone: Europe/Warsaw
 
 button:
   - platform: template
+    id: feed_manual
     name: "Feed"
-    icon: "mdi:cat"
+    icon: "mdi:food-drumstick"
     on_press:
-      - logger.log: "Button pressed"
+      - if:
+          condition:
+            not:
+              script.is_running: script_feed
+          then:
+            - lambda: |-
+                id(requested_scoops) = atoi(id(manual_scoops).current_option().c_str());
+            - script.execute: script_feed
+
+select:
+  - platform: template
+    id: manual_scoops
+    name: "Serving Size (Scoops)"
+    icon: mdi:cup
+    entity_category: config
+    options:
+      - "1"
+      - "2"
+      - "3"
+      - "4"
+      - "5"
+      - "6"
+    initial_option: $default_scoops
+    optimistic: true
+    restore_value: true
+    on_value:
+      then:
+        - logger.log:
+            format: "configured scoop count changed to %s."
+            level: info
+            args:
+              - x.c_str()
 
 binary_sensor:
-  # Physical buttons on the front
+  # physical buttons on the front
   - platform: gpio
-    name: "REC_KEY (GPIO0)"
-    id: sensor_rec_key
+    name: "REC Button (GPIO0)"
     pin:
-      number: GPIO00
-      mode:
-        input: true
-        pullup: false
-    filters:
-      - invert:
-
-  - platform: gpio
-    name: "FEED_KEY (GPIO4)"
-    id: sensor_feed_key
-    pin:
-      number: GPIO04
-      mode:
-        input: true
-        pullup: false
-    filters:
-      - invert:
-
-  - platform: gpio
-    name: "SET_KEY (GPIO13)"
-    id: sensor_button_set_key
-    pin:
-      number: GPIO13
-      mode:
-        input: true
-        pullup: false
-    filters:
-      - invert:
-
-  # Endstop on motor axle, detects 60deg rotation increments
-  # TODO: Solder this connection
-  - platform: gpio
-    name: "M_DET (GPIO12)"
-    id: sensor_motor_rotation
-    pin:
-      number: GPIO12
+      number: GPIO0
       mode:
         input: true
         pullup: true
     filters:
       - invert:
+      - delayed_on_off: 25ms
+
+  - platform: gpio
+    name: "FEED Button (GPIO1)"
+    id: physical_feed_button
+    pin:
+      number: GPIO1
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - invert:
+      - delayed_on_off: 25ms
+    on_press:
+      - button.press: feed_manual
+
+  - platform: gpio
+    name: "SET Button (GPIO3)"
+    pin:
+      number: GPIO3
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - invert:
+      - delayed_on_off: 25ms
+
+  # endstop on motor axle, detects 60-degree rotation increments (io10 / gpio10).
+  - platform: gpio
+    name: "M_DET (GPIO10)"
+    pin:
+      number: GPIO10
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - invert:
+    on_release:
+      then:
+        - if:
+            condition:
+              lambda: |-
+                return id(feed_in_progress);
+            then:
+              - lambda: |-
+                  id(last_endstop_ms) = millis();
+                  id(dispensed_scoops)++;
+                  ESP_LOGD("feeder", "endstop click %d/%d",
+                           id(dispensed_scoops), id(requested_scoops));
+              - if:
+                  condition:
+                    lambda: |-
+                      return id(dispensed_scoops) >= id(requested_scoops);
+                  then:
+                    - switch.turn_off: motor_driver
+            else:
+              - if:
+                  condition:
+                    switch.is_on: motor_driver
+                  then:
+                    - logger.log:
+                        format: "Motor stopped by endstop safety limit."
+                        level: WARN
+                    - switch.turn_off: motor_driver
+
+  - platform: template
+    name: "Feed Fault"
+    id: feed_fault_sensor
+    entity_category: diagnostic
+    lambda: |-
+      return id(feed_fault);
+
+  - platform: template
+    name: "Motor Running"
+    entity_category: diagnostic
+    lambda: |-
+      return id(motor_driver).state;
 
 sensor:
-  - platform: uptime
+  - id: uptime_sensor
+    platform: uptime
     type: seconds
     name: Uptime Sensor
+    update_interval: 60s
 
-output:
-  - platform: gpio
+  - id: rssi_sensor
+    platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+
+  - platform: template
+    id: requested_scoops_sensor
+    name: "Requested Scoops"
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    lambda: |-
+      return id(requested_scoops);
+    update_interval: 60s
+
+  - platform: template
+    id: dispensed_scoops_sensor
+    name: "Dispensed Scoops"
+    entity_category: diagnostic
+    accuracy_decimals: 0
+    lambda: |-
+      return id(dispensed_scoops);
+    update_interval: 60s
+
+text_sensor:
+  - platform: template
+    name: "Last Feed Result"
+    id: last_feed_result
+    entity_category: diagnostic
+    update_interval: never
+
+  - platform: template
+    name: "Schedule 1"
+    entity_category: diagnostic
+    lambda: |-
+      return str_sprintf("%02d:%02d (%s scoops)", ${schedule_1_hour},
+                         ${schedule_1_minute}, "${schedule_1_scoops}");
+    update_interval: 60s
+
+  - platform: template
+    name: "Schedule 2"
+    entity_category: diagnostic
+    lambda: |-
+      return str_sprintf("%02d:%02d (%s scoops)", ${schedule_2_hour},
+                         ${schedule_2_minute}, "${schedule_2_scoops}");
+    update_interval: 60s
+
+  - platform: template
+    name: "Schedule 3"
+    entity_category: diagnostic
+    lambda: |-
+      return str_sprintf("%02d:%02d (%s scoops)", ${schedule_3_hour},
+                         ${schedule_3_minute}, "${schedule_3_scoops}");
+    update_interval: 60s
+
+  - platform: template
+    name: "Schedule 4"
+    entity_category: diagnostic
+    lambda: |-
+      return str_sprintf("%02d:%02d (%s scoops)", ${schedule_4_hour},
+                         ${schedule_4_minute}, "${schedule_4_scoops}");
+    update_interval: never
+
+  - platform: template
+    name: "Last Executed Schedule"
+    id: last_executed_schedule
+    entity_category: diagnostic
+    lambda: |-
+      return {"None"};
+    update_interval: 60s
+
+switch:
+  - id: led2_blue
+    platform: gpio
     pin:
-      number: GPIO02
+      number: GPIO6
       mode: output
-    id: led_on_board
     inverted: true
+    restore_mode: always_off
 
-  - platform: gpio
+  - id: led1_red
+    platform: gpio
     pin:
-      number: GPIO14
+      number: GPIO7
       mode: output
-    id: led2_blue
     inverted: true
+    restore_mode: always_off
 
-  - platform: gpio
-    pin:
-      number: GPIO16
-      mode: output
-    id: led1_red
-    inverted: true
-
-  # Do we actually need two motor GPIOs?
-  # We only need the motor to spin in one direction, so
+  # we only need the motor to spin in one direction, so
   # grounding in_a while driving in_b high should be enough.
-  # Pin 1 is GND, so it's easy to ground in_a, and then modwire
-  # pin 3 (in_b) straight to GPIO15
-  # TODO: Solder this to KD830 IN_A pin (either pin 2 or 3, check)
-  - platform: gpio
-    id: motor_driver_in_a
+  # pin 3 (in_b) straight to gpio5
+  - id: motor_driver
+    name: motor
+    platform: gpio
     pin:
-      number: GPIO15
+      number: GPIO5
       mode: output
+    restore_mode: always_off
+    disabled_by_default: true # controls frontend presence
 
-  # - platform: gpio
-  #   id: motor_driver_in_b
-  #   pin:
-  #     number: GPIO05
-  #     mode: output
+script:
+  - id: script_feed
+    mode: single
+    then:
+      - logger.log:
+          format: "feed requested: %d scoops."
+          level: info
+          args:
+            - id(requested_scoops)
+      - lambda: |-
+          id(dispensed_scoops) = 0;
+          id(feed_fault) = false;
+          id(feed_abort) = false;
+          id(last_endstop_ms) = millis();
+          id(feed_in_progress) = id(requested_scoops) > 0;
+          if (id(requested_scoops) > 0) {
+            id(last_feed_result).publish_state("running");
+          } else {
+            id(last_feed_result).publish_state("skipped");
+          }
+      - if:
+          condition:
+            lambda: |-
+              return id(requested_scoops) == 0;
+          then:
+            - logger.log:
+                format: "ignoring feed request because requested scoops is zero."
+                level: info
+          else:
+            - switch.turn_on: motor_driver
+            - wait_until:
+                condition:
+                  lambda: |-
+                    return id(feed_abort) ||
+                           id(dispensed_scoops) >= id(requested_scoops);
+                timeout: 60s
+            - if:
+                condition:
+                  lambda: |-
+                    return id(feed_abort);
+                then:
+                  - logger.log:
+                      format: "feed stopped: endstop produced no tick for more than 5 seconds."
+                      level: error
+                  - lambda: |-
+                      id(feed_fault) = true;
+                      id(last_feed_result).publish_state("runaway");
+                else:
+                  - if:
+                      condition:
+                        lambda: |-
+                          return id(dispensed_scoops) < id(requested_scoops);
+                      then:
+                        - logger.log:
+                            format: "feed timed out after %d/%d scoops."
+                            level: error
+                            args:
+                              - id(dispensed_scoops)
+                              - id(requested_scoops)
+                        - lambda: |-
+                            id(feed_fault) = true;
+                            id(last_feed_result).publish_state("timeout");
+            - switch.turn_off: motor_driver
+      - lambda: |-
+          id(feed_in_progress) = false;
+          if (id(requested_scoops) > 0 && !id(feed_fault)) {
+            id(last_feed_result).publish_state("complete");
+          }
+
+      - logger.log:
+          format: "script_feed script complete."
+          level: debug
+
+  - id: flash_wifi_error
+    mode: single
+    then:
+      - while:
+          condition:
+            lambda: |-
+              return true;
+          then:
+            - switch.turn_on: led1_red
+            - delay: 500ms
+            - switch.turn_off: led1_red
+            - delay: 500ms
+
+interval:
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              return id(feed_in_progress) && id(requested_scoops) > 0 &&
+                     (millis() - id(last_endstop_ms)) > ${motor_runaway_timeout_ms};
+          then:
+            - logger.log:
+                format: "motor runaway protection: no endstop tick within ${motor_runaway_timeout_ms} ms."
+                level: error
+            - lambda: |-
+                id(feed_abort) = true;
+            - switch.turn_off: motor_driver
+  - interval: 10s
+    then:
+      - if:
+          condition:
+            lambda: |-
+              auto now = id(feeder_time).now();
+              return now.is_valid() && !id(feed_in_progress);
+          then:
+            - if:
+                condition:
+                  lambda: |-
+                    auto now = id(feeder_time).now();
+                    return now.hour == ${schedule_1_hour} &&
+                           now.minute == ${schedule_1_minute} &&
+                           (id(last_schedule_day) != now.day_of_year ||
+                            id(last_schedule_slot) != 1);
+                then:
+                  - lambda: |-
+                      auto now = id(feeder_time).now();
+                      id(requested_scoops) = ${schedule_1_scoops};
+                      id(last_schedule_day) = now.day_of_year;
+                      id(last_schedule_slot) = 1;
+                      id(last_executed_schedule).publish_state("Schedule 1");
+                  - script.execute: script_feed
+            - if:
+                condition:
+                  lambda: |-
+                    auto now = id(feeder_time).now();
+                    return now.hour == ${schedule_2_hour} &&
+                           now.minute == ${schedule_2_minute} &&
+                           (id(last_schedule_day) != now.day_of_year ||
+                            id(last_schedule_slot) != 2);
+                then:
+                  - lambda: |-
+                      auto now = id(feeder_time).now();
+                      id(requested_scoops) = ${schedule_2_scoops};
+                      id(last_schedule_day) = now.day_of_year;
+                      id(last_schedule_slot) = 2;
+                      id(last_executed_schedule).publish_state("Schedule 2");
+                  - script.execute: script_feed
+            - if:
+                condition:
+                  lambda: |-
+                    auto now = id(feeder_time).now();
+                    return now.hour == ${schedule_3_hour} &&
+                           now.minute == ${schedule_3_minute} &&
+                           (id(last_schedule_day) != now.day_of_year ||
+                            id(last_schedule_slot) != 3);
+                then:
+                  - lambda: |-
+                      auto now = id(feeder_time).now();
+                      id(requested_scoops) = ${schedule_3_scoops};
+                      id(last_schedule_day) = now.day_of_year;
+                      id(last_schedule_slot) = 3;
+                      id(last_executed_schedule).publish_state("Schedule 3");
+                  - script.execute: script_feed
+            - if:
+                condition:
+                  lambda: |-
+                    auto now = id(feeder_time).now();
+                    return now.hour == ${schedule_4_hour} &&
+                           now.minute == ${schedule_4_minute} &&
+                           (id(last_schedule_day) != now.day_of_year ||
+                            id(last_schedule_slot) != 4);
+                then:
+                  - lambda: |-
+                      auto now = id(feeder_time).now();
+                      id(requested_scoops) = ${schedule_4_scoops};
+                      id(last_schedule_day) = now.day_of_year;
+                      id(last_schedule_slot) = 4;
+                      id(last_executed_schedule).publish_state("Schedule 4");
+                  - script.execute: script_feed
+  - interval: 2s
+    then:
+      - if:
+          condition:
+            wifi.connected:
+          then:
+            - script.stop: flash_wifi_error
+            - if:
+                condition:
+                  switch.is_off: led1_red
+                then:
+                  - switch.turn_on: led1_red
+          else:
+            - if:
+                condition:
+                  not:
+                    script.is_running: flash_wifi_error
+                then:
+                  - script.execute: flash_wifi_error

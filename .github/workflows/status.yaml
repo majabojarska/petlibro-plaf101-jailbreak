@@ -7,11 +7,28 @@ on:
   pull_request:
 
 jobs:
+  secrets:
+    name: Scan repository for secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   config:
     name: Validate ESPHome configuration
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Create CI secrets
+        run: |
+          cp secrets.yaml.example secrets.yaml
+          KEY="$(openssl rand -base64 32 | tr -d '\n')" perl -0pi -e 's/GENERATE_A_UNIQUE_32_BYTE_BASE64_KEY/$ENV{KEY}/' secrets.yaml
 
       - uses: actions/setup-python@v5
         with:
@@ -28,6 +45,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Create CI secrets
+        run: |
+          cp secrets.yaml.example secrets.yaml
+          KEY="$(openssl rand -base64 32 | tr -d '\n')" perl -0pi -e 's/GENERATE_A_UNIQUE_32_BYTE_BASE64_KEY/$ENV{KEY}/' secrets.yaml
 
       - uses: actions/setup-python@v5
         with:

@@ -1,0 +1,7 @@
+pre-commit:
+  parallel: true
+  commands:
+    gitleaks:
+      run: gitleaks protect --staged --redact
+    esphome-config:
+      run: esphome config petlibro-plaf101.yaml
