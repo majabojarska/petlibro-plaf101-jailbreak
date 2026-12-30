@@ -159,6 +159,10 @@ globals:
     type: int
     restore_value: false
     initial_value: "-1"
+  - id: endstop_released_seen
+    type: bool
+    restore_value: false
+    initial_value: "false"
 
 time:
   - platform: sntp
@@ -243,8 +247,10 @@ binary_sensor:
       - delayed_on_off: 25ms
 
   # endstop on motor axle, detects 60-degree rotation increments (io10 / gpio10).
+  # one scoop = a debounced release then press, so the motor stops on pressed.
   - platform: gpio
     name: "M_DET (GPIO10)"
+    id: m_det
     pin:
       number: GPIO10
       mode:
@@ -252,33 +258,29 @@ binary_sensor:
         pullup: true
     filters:
       - invert:
-    on_release:
+      - delayed_on_off: 20ms
+    on_state:
       then:
-        - if:
-            condition:
-              lambda: |-
-                return id(feed_in_progress);
-            then:
-              - lambda: |-
-                  id(last_endstop_ms) = millis();
-                  id(dispensed_scoops)++;
-                  ESP_LOGD("feeder", "endstop click %d/%d",
-                           id(dispensed_scoops), id(requested_scoops));
-              - if:
-                  condition:
-                    lambda: |-
-                      return id(dispensed_scoops) >= id(requested_scoops);
-                  then:
-                    - switch.turn_off: motor_driver
-            else:
-              - if:
-                  condition:
-                    switch.is_on: motor_driver
-                  then:
-                    - logger.log:
-                        format: "Motor stopped by endstop safety limit."
-                        level: WARN
-                    - switch.turn_off: motor_driver
+        - lambda: |-
+            if (id(feed_in_progress)) {
+              // every valid edge proves the motor is still turning
+              id(last_endstop_ms) = millis();
+
+              if (!x) {
+                id(endstop_released_seen) = true;
+              } else if (id(endstop_released_seen) &&
+                         id(dispensed_scoops) < id(requested_scoops)) {
+                id(dispensed_scoops)++;
+                ESP_LOGD("feeder", "scoop %d/%d complete",
+                         id(dispensed_scoops), id(requested_scoops));
+                if (id(dispensed_scoops) >= id(requested_scoops)) {
+                  id(motor_driver).turn_off();
+                }
+              }
+            } else if (x && id(motor_driver).state) {
+              ESP_LOGW("feeder", "Motor stopped by endstop safety limit.");
+              id(motor_driver).turn_off();
+            }
 
   - platform: template
     name: "Feed Fault"
@@ -413,6 +415,7 @@ script:
           id(feed_fault) = false;
           id(feed_abort) = false;
           id(last_endstop_ms) = millis();
+          id(endstop_released_seen) = false;
           id(feed_in_progress) = id(requested_scoops) > 0;
           if (id(requested_scoops) > 0) {
             id(last_feed_result).publish_state("running");
