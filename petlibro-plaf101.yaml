@@ -94,7 +94,7 @@ api:
                   level: warn
               - lambda: |-
                   id(feed_fault) = true;
-                  id(last_feed_result).publish_state("rejected");
+                  id(publish_feed_result).execute("Rejected", scoops);
             else:
               - if:
                   condition:
@@ -106,12 +106,12 @@ api:
                         format: "rejected feed request while another feed is active."
                         level: warn
                     - lambda: |-
-                        id(last_feed_result).publish_state("busy");
+                        id(publish_feed_result).execute("Busy", scoops);
                   else:
                     - lambda: |-
                         id(requested_scoops) = scoops;
                         id(feed_fault) = false;
-                        id(last_feed_result).publish_state("running");
+                        id(publish_feed_result).execute("Running", scoops);
                     - script.execute: script_feed
     - action: stop_feeding
       then:
@@ -124,7 +124,7 @@ api:
               - lambda: |-
                   id(feed_in_progress) = false;
                   id(feed_fault) = true;
-                  id(last_feed_result).publish_state("stopped");
+                  id(publish_feed_result).execute("Stopped", id(requested_scoops));
 
 globals:
   - id: requested_scoops
@@ -440,6 +440,17 @@ switch:
     disabled_by_default: true # controls frontend presence
 
 script:
+  - id: publish_feed_result
+    mode: single
+    parameters:
+      result: string
+      scoops: int
+    then:
+      - lambda: |-
+          id(last_feed_result).publish_state(
+              str_sprintf("%s (%d %s)", result.c_str(), scoops,
+                          scoops == 1 ? "scoop" : "scoops"));
+
   - id: script_feed
     mode: single
     then:
@@ -455,11 +466,9 @@ script:
           id(last_endstop_ms) = millis();
           id(endstop_released_seen) = false;
           id(feed_in_progress) = id(requested_scoops) > 0;
-          if (id(requested_scoops) > 0) {
-            id(last_feed_result).publish_state("running");
-          } else {
-            id(last_feed_result).publish_state("skipped");
-          }
+          id(publish_feed_result).execute(
+              id(requested_scoops) > 0 ? "Running" : "Skipped",
+              id(requested_scoops));
       - if:
           condition:
             lambda: |-
@@ -486,7 +495,7 @@ script:
                       level: error
                   - lambda: |-
                       id(feed_fault) = true;
-                      id(last_feed_result).publish_state("runaway");
+                      id(publish_feed_result).execute("Runaway", id(requested_scoops));
                 else:
                   - if:
                       condition:
@@ -501,12 +510,12 @@ script:
                               - id(requested_scoops)
                         - lambda: |-
                             id(feed_fault) = true;
-                            id(last_feed_result).publish_state("timeout");
+                            id(publish_feed_result).execute("Timeout", id(requested_scoops));
             - switch.turn_off: motor_driver
       - lambda: |-
           id(feed_in_progress) = false;
           if (id(requested_scoops) > 0 && !id(feed_fault)) {
-            id(last_feed_result).publish_state("complete");
+            id(publish_feed_result).execute("Complete", id(requested_scoops));
           }
 
       - logger.log:
