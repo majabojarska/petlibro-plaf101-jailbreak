@@ -367,10 +367,48 @@ text_sensor:
   - platform: template
     name: "Last Executed Schedule"
     id: last_executed_schedule
+    icon: mdi:clock-check
     entity_category: diagnostic
     lambda: |-
       return {"None"};
     update_interval: 60s
+
+  - platform: template
+    name: "Next Scheduled Feeding"
+    id: next_scheduled_feeding
+    icon: mdi:clock-end
+    update_interval: 60s
+    lambda: |-
+      auto now = id(feeder_time).now();
+      if (!now.is_valid()) return {"Unknown"};
+
+      const int slots[4][3] = {
+        {${schedule_1_hour}, ${schedule_1_minute}, ${schedule_1_scoops}},
+        {${schedule_2_hour}, ${schedule_2_minute}, ${schedule_2_scoops}},
+        {${schedule_3_hour}, ${schedule_3_minute}, ${schedule_3_scoops}},
+        {${schedule_4_hour}, ${schedule_4_minute}, ${schedule_4_scoops}},
+      };
+
+      const int now_min = now.hour * 60 + now.minute;
+      int best = -1;
+      int best_wait = 2 * 1440;
+
+      for (int i = 0; i < 4; i++) {
+        if (slots[i][2] <= 0) continue;
+        int wait = slots[i][0] * 60 + slots[i][1] - now_min;
+        bool done = id(last_schedule_day) == now.day_of_year &&
+                    id(last_schedule_slot) == i + 1;
+        if (wait < 0 || (wait == 0 && done)) wait += 1440;
+        if (wait < best_wait) {
+          best = i;
+          best_wait = wait;
+        }
+      }
+
+      if (best < 0) return {"None"};
+      return str_sprintf("%s %02d:%02d (%d scoops)",
+                         now_min + best_wait >= 1440 ? "Tomorrow" : "Today",
+                         slots[best][0], slots[best][1], slots[best][2]);
 
 switch:
   - id: led2_blue
