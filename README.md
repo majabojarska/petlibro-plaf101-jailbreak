@@ -94,16 +94,18 @@ but revert to `8.5dB` if `AUTH_EXPIRE` returns.
 
 ### Local feeding schedule
 
-Four daily schedules are compiled into the firmware and run locally using
-SNTP; Home Assistant is not required at feeding time. Configure the
-`schedule_*_hour`, `schedule_*_minute`, and `schedule_*_scoops` substitutions
-in `petlibro-plaf101.yaml`.
+Four schedules are compiled into the firmware and run locally using SNTP;
+Home Assistant is not required at feeding time. Configure the
+`schedule_*_cron` and `schedule_*_scoops` substitutions in
+`petlibro-plaf101.yaml`. Cron expressions use ESPHome's six-field format:
+`seconds minutes hours day-of-month month day-of-week`.
 
 Set a schedule's scoop count to `0` to disable that scheduled feeding without
 removing its time slot.
 
-The scheduler requires valid network time on boot, suppresses duplicate execution
-within a calendar day, and skips a slot if another feeding is already active.
-It does not replay missed feedings after reboot or time synchronization.
+Set a schedule's scoop count to `0` to disable that scheduled feeding. The
+scheduler requires valid network time and skips a trigger if another feeding is
+already active. It does not replay missed feedings after reboot or time
+synchronization.
 
 The schedules are baked into firmware, and therefore each schedule change requires an ESPHome rebuild and flash (e.g. OTA upload). This is easy to manage with the [ESPHome device builder](https://github.com/esphome/device-builder/), you just change the value and hit upload. The caveat is that the EEPROM can practically survive somewhere around 10000 writes (per sector). Assuming a daily re-flash, your board should theoretically survive ~27 years, at room temperature. An external FRAM chip would solve this limitation, but let's be realistic, why would you need to re-flash that frequently? It'd be cheaper to replace the ESP32 module instead.
