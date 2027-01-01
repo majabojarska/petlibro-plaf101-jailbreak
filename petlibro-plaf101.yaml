@@ -558,78 +558,33 @@ interval:
               auto now = id(feeder_time).now();
               return now.is_valid() && !id(feed_in_progress);
           then:
-            - if:
-                condition:
-                  lambda: |-
-                    auto now = id(feeder_time).now();
-                    return now.hour == ${schedule_a_hour} &&
-                           now.minute == ${schedule_a_minute} &&
-                           (id(last_schedule_day) != now.day_of_year ||
-                            id(last_schedule_slot) != 1);
-                then:
-                  - lambda: |-
-                      auto now = id(feeder_time).now();
-                      id(requested_scoops) = ${schedule_a_scoops};
-                      id(last_schedule_day) = now.day_of_year;
-                      id(last_schedule_slot) = 1;
-                      id(last_executed_schedule).publish_state(
-                        str_sprintf("Schedule 1, today %02d:%02d (%d scoops)",
-                                    now.hour, now.minute, ${schedule_a_scoops}));
-                  - script.execute: script_feed
-            - if:
-                condition:
-                  lambda: |-
-                    auto now = id(feeder_time).now();
-                    return now.hour == ${schedule_b_hour} &&
-                           now.minute == ${schedule_b_minute} &&
-                           (id(last_schedule_day) != now.day_of_year ||
-                            id(last_schedule_slot) != 2);
-                then:
-                  - lambda: |-
-                      auto now = id(feeder_time).now();
-                      id(requested_scoops) = ${schedule_b_scoops};
-                      id(last_schedule_day) = now.day_of_year;
-                      id(last_schedule_slot) = 2;
-                      id(last_executed_schedule).publish_state(
-                        str_sprintf("Schedule 2, today %02d:%02d (%d scoops)",
-                                    now.hour, now.minute, ${schedule_b_scoops}));
-                  - script.execute: script_feed
-            - if:
-                condition:
-                  lambda: |-
-                    auto now = id(feeder_time).now();
-                    return now.hour == ${schedule_c_hour} &&
-                           now.minute == ${schedule_c_minute} &&
-                           (id(last_schedule_day) != now.day_of_year ||
-                            id(last_schedule_slot) != 3);
-                then:
-                  - lambda: |-
-                      auto now = id(feeder_time).now();
-                      id(requested_scoops) = ${schedule_c_scoops};
-                      id(last_schedule_day) = now.day_of_year;
-                      id(last_schedule_slot) = 3;
-                      id(last_executed_schedule).publish_state(
-                        str_sprintf("Schedule 3, today %02d:%02d (%d scoops)",
-                                    now.hour, now.minute, ${schedule_c_scoops}));
-                  - script.execute: script_feed
-            - if:
-                condition:
-                  lambda: |-
-                    auto now = id(feeder_time).now();
-                    return now.hour == ${schedule_d_hour} &&
-                           now.minute == ${schedule_d_minute} &&
-                           (id(last_schedule_day) != now.day_of_year ||
-                            id(last_schedule_slot) != 4);
-                then:
-                  - lambda: |-
-                      auto now = id(feeder_time).now();
-                      id(requested_scoops) = ${schedule_d_scoops};
-                      id(last_schedule_day) = now.day_of_year;
-                      id(last_schedule_slot) = 4;
-                      id(last_executed_schedule).publish_state(
-                        str_sprintf("Schedule 4, today %02d:%02d (%d scoops)",
-                                    now.hour, now.minute, ${schedule_d_scoops}));
-                  - script.execute: script_feed
+            - lambda: |-
+                auto now = id(feeder_time).now();
+                const int schedules[4][3] = {
+                  {${schedule_a_hour}, ${schedule_a_minute}, ${schedule_a_scoops}},
+                  {${schedule_b_hour}, ${schedule_b_minute}, ${schedule_b_scoops}},
+                  {${schedule_c_hour}, ${schedule_c_minute}, ${schedule_c_scoops}},
+                  {${schedule_d_hour}, ${schedule_d_minute}, ${schedule_d_scoops}},
+                };
+
+                for (int i = 0; i < 4; i++) {
+                  const int slot = i + 1;
+                  if (now.hour != schedules[i][0] ||
+                      now.minute != schedules[i][1] ||
+                      (id(last_schedule_day) == now.day_of_year &&
+                       id(last_schedule_slot) == slot)) {
+                    continue;
+                  }
+
+                  id(requested_scoops) = schedules[i][2];
+                  id(last_schedule_day) = now.day_of_year;
+                  id(last_schedule_slot) = slot;
+                  id(last_executed_schedule).publish_state(
+                      str_sprintf("Schedule %d, today %02d:%02d (%d scoops)",
+                                  slot, now.hour, now.minute, schedules[i][2]));
+                  id(script_feed).execute();
+                  break;
+                }
   - interval: 2s
     then:
       - if:
