@@ -559,6 +559,21 @@ interval:
               return now.is_valid() && !id(feed_in_progress);
           then:
             - lambda: |-
+                static_assert(
+                    ${schedule_a_hour} * 60 + ${schedule_a_minute} !=
+                        ${schedule_b_hour} * 60 + ${schedule_b_minute} &&
+                    ${schedule_a_hour} * 60 + ${schedule_a_minute} !=
+                        ${schedule_c_hour} * 60 + ${schedule_c_minute} &&
+                    ${schedule_a_hour} * 60 + ${schedule_a_minute} !=
+                        ${schedule_d_hour} * 60 + ${schedule_d_minute} &&
+                    ${schedule_b_hour} * 60 + ${schedule_b_minute} !=
+                        ${schedule_c_hour} * 60 + ${schedule_c_minute} &&
+                    ${schedule_b_hour} * 60 + ${schedule_b_minute} !=
+                        ${schedule_d_hour} * 60 + ${schedule_d_minute} &&
+                    ${schedule_c_hour} * 60 + ${schedule_c_minute} !=
+                        ${schedule_d_hour} * 60 + ${schedule_d_minute},
+                    "Schedule times must be unique.");
+
                 auto now = id(feeder_time).now();
                 const int schedules[4][3] = {
                   {${schedule_a_hour}, ${schedule_a_minute}, ${schedule_a_scoops}},
