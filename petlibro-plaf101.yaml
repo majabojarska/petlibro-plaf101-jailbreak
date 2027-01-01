@@ -371,7 +371,7 @@ text_sensor:
     entity_category: diagnostic
     lambda: |-
       return {"None"};
-    update_interval: 60s
+    update_interval: never
 
   - platform: template
     name: "Next Scheduled Feeding"
@@ -572,7 +572,9 @@ interval:
                       id(requested_scoops) = ${schedule_1_scoops};
                       id(last_schedule_day) = now.day_of_year;
                       id(last_schedule_slot) = 1;
-                      id(last_executed_schedule).publish_state("Schedule 1");
+                      id(last_executed_schedule).publish_state(
+                        str_sprintf("Schedule 1, today %02d:%02d (%d scoops)",
+                                    now.hour, now.minute, ${schedule_1_scoops}));
                   - script.execute: script_feed
             - if:
                 condition:
@@ -588,7 +590,9 @@ interval:
                       id(requested_scoops) = ${schedule_2_scoops};
                       id(last_schedule_day) = now.day_of_year;
                       id(last_schedule_slot) = 2;
-                      id(last_executed_schedule).publish_state("Schedule 2");
+                      id(last_executed_schedule).publish_state(
+                        str_sprintf("Schedule 2, today %02d:%02d (%d scoops)",
+                                    now.hour, now.minute, ${schedule_2_scoops}));
                   - script.execute: script_feed
             - if:
                 condition:
@@ -604,7 +608,9 @@ interval:
                       id(requested_scoops) = ${schedule_3_scoops};
                       id(last_schedule_day) = now.day_of_year;
                       id(last_schedule_slot) = 3;
-                      id(last_executed_schedule).publish_state("Schedule 3");
+                      id(last_executed_schedule).publish_state(
+                        str_sprintf("Schedule 3, today %02d:%02d (%d scoops)",
+                                    now.hour, now.minute, ${schedule_3_scoops}));
                   - script.execute: script_feed
             - if:
                 condition:
@@ -620,7 +626,9 @@ interval:
                       id(requested_scoops) = ${schedule_4_scoops};
                       id(last_schedule_day) = now.day_of_year;
                       id(last_schedule_slot) = 4;
-                      id(last_executed_schedule).publish_state("Schedule 4");
+                      id(last_executed_schedule).publish_state(
+                        str_sprintf("Schedule 4, today %02d:%02d (%d scoops)",
+                                    now.hour, now.minute, ${schedule_4_scoops}));
                   - script.execute: script_feed
   - interval: 2s
     then:
